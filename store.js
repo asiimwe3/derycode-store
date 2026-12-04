@@ -1,0 +1,291 @@
+/* Derycode Store front end: filters, cart, WhatsApp checkout. */
+(function () {
+  var C = window.CATALOG || [];
+  var WHATSAPP = "256772002326";
+  var FREE_DELIVERY_FROM = 1500000, DELIVERY = 20000;
+
+  var state = {cat:"All", brands:new Set(), cond:new Set(), max:0, sort:"relevance", q:""};
+  var cart = load();
+
+  function money(n){ return "UGX " + n.toLocaleString("en-UG"); }
+  function off(p){ return p.was ? Math.round((1 - p.price/p.was)*100) : 0; }
+
+  function load(){
+    try { return JSON.parse(localStorage.getItem("derycode-cart") || "[]"); } catch(e){ return []; }
+  }
+  function save(){
+    try { localStorage.setItem("derycode-cart", JSON.stringify(cart)); } catch(e){}
+    paintCartCount();
+  }
+
+
+  /* A photograph where one exists, line art only if the file is missing. */
+  function photo(p){
+    if (!p.img) return ART[p.art] || ART.laptop;
+    return '<img class="shot" src="assets/' + p.img + '.webp" alt="' + p.title.replace(/"/g,"") +
+           '" loading="lazy" decoding="async" onerror="this.parentNode.innerHTML=\'\'">';
+  }
+
+  /* ── line art per category, kept as a fallback ────────────────────────── */
+  var ART = {
+    laptop:'<svg viewBox="0 0 120 90" fill="none" stroke="#4F7CFF" stroke-width="3"><rect x="22" y="18" width="76" height="46" rx="4"/><path d="M12 70h96l-6 8H18z"/><path d="M30 26h40" stroke="#22D3EE"/></svg>',
+    tablet:'<svg viewBox="0 0 120 90" fill="none" stroke="#4F7CFF" stroke-width="3"><rect x="32" y="12" width="56" height="66" rx="6"/><circle cx="60" cy="70" r="2.5" fill="#22D3EE" stroke="none"/><path d="M44 24h32" stroke="#22D3EE"/></svg>',
+    desktop:'<svg viewBox="0 0 120 90" fill="none" stroke="#4F7CFF" stroke-width="3"><rect x="18" y="16" width="50" height="38" rx="3"/><rect x="76" y="16" width="26" height="52" rx="3"/><path d="M10 68h70l-5 8H15z"/><path d="M86 30h8" stroke="#22D3EE"/></svg>',
+    monitor:'<svg viewBox="0 0 120 90" fill="none" stroke="#4F7CFF" stroke-width="3"><rect x="14" y="16" width="92" height="50" rx="4"/><path d="M52 66h16l3 10H49z"/><path d="M26 28h48" stroke="#22D3EE"/></svg>',
+    printer:'<svg viewBox="0 0 120 90" fill="none" stroke="#4F7CFF" stroke-width="3"><rect x="30" y="12" width="60" height="22" rx="2"/><rect x="16" y="34" width="88" height="30" rx="4"/><rect x="36" y="52" width="48" height="24" rx="2"/><path d="M24 44h10" stroke="#22D3EE"/></svg>',
+    ups:'<svg viewBox="0 0 120 90" fill="none" stroke="#4F7CFF" stroke-width="3"><rect x="30" y="14" width="60" height="62" rx="6"/><path d="M58 26l-12 20h10l-4 18 16-24H56z" stroke="#22D3EE"/></svg>',
+    keyboard:'<svg viewBox="0 0 120 90" fill="none" stroke="#4F7CFF" stroke-width="3"><rect x="12" y="30" width="96" height="34" rx="5"/><path d="M24 40h8M40 40h8M56 40h8M72 40h8M88 40h8M24 50h64" stroke="#22D3EE"/></svg>',
+    mouse:'<svg viewBox="0 0 120 90" fill="none" stroke="#4F7CFF" stroke-width="3"><rect x="46" y="14" width="28" height="60" rx="14"/><path d="M60 14v22" stroke="#22D3EE"/></svg>',
+    drive:'<svg viewBox="0 0 120 90" fill="none" stroke="#4F7CFF" stroke-width="3"><rect x="30" y="24" width="60" height="44" rx="5"/><path d="M42 38h36" stroke="#22D3EE"/><circle cx="60" cy="54" r="4"/></svg>',
+    router:'<svg viewBox="0 0 120 90" fill="none" stroke="#4F7CFF" stroke-width="3"><rect x="18" y="52" width="84" height="22" rx="4"/><path d="M38 52V26M60 52V18M82 52V26" stroke="#22D3EE"/><circle cx="30" cy="63" r="2.5" fill="#22D3EE" stroke="none"/></svg>',
+    bag:'<svg viewBox="0 0 120 90" fill="none" stroke="#4F7CFF" stroke-width="3"><rect x="24" y="26" width="72" height="48" rx="6"/><path d="M44 26v-8a8 8 0 0116 0v8" stroke="#22D3EE"/><path d="M24 44h72"/></svg>'
+  };
+  function art(kind){ return ART[kind] || ART.laptop; }
+
+  /* ── rendering ───────────────────────────────────────────────────────── */
+  function matches(p){
+    if (state.cat !== "All" && p.cat !== state.cat) return false;
+    if (state.brands.size && !state.brands.has(p.brand)) return false;
+    if (state.cond.size && !state.cond.has(p.condition)) return false;
+    if (state.max && p.price > state.max) return false;
+    if (state.q){
+      var hay = (p.title + " " + p.spec + " " + p.brand + " " + p.cat).toLowerCase();
+      if (hay.indexOf(state.q.toLowerCase()) === -1) return false;
+    }
+    return true;
+  }
+
+  function sorted(list){
+    var l = list.slice();
+    if (state.sort === "low") l.sort(function(a,b){ return a.price-b.price; });
+    else if (state.sort === "high") l.sort(function(a,b){ return b.price-a.price; });
+    else if (state.sort === "off") l.sort(function(a,b){ return off(b)-off(a); });
+    else if (state.sort === "name") l.sort(function(a,b){ return a.title.localeCompare(b.title); });
+    return l;
+  }
+
+  function card(p){
+    var d = document.createElement("article");
+    d.className = "card";
+    d.innerHTML =
+      '<div class="art">' + photo(p) +
+        '<span class="cond">' + p.condition + '</span>' +
+        (off(p) > 0 ? '<span class="off">-' + off(p) + '%</span>' : '') +
+      '</div>' +
+      '<div class="body">' +
+        '<div class="brandline">' + p.brand + '</div>' +
+        '<div class="title">' + p.title + '</div>' +
+        '<div class="spec">' + p.spec + '</div>' +
+        '<div class="stock' + (p.stock <= 5 ? ' low' : '') + '">' +
+          (p.stock <= 5 ? 'Only ' + p.stock + ' left' : 'In stock') + '</div>' +
+        '<div class="price">' + money(p.price) +
+          (p.was ? '<span class="was">' + money(p.was) + '</span>' : '') + '</div>' +
+        '<button class="add" data-add="' + p.id + '">Add to cart</button>' +
+      '</div>';
+    d.querySelector(".art").addEventListener("click", function(){ openModal(p); });
+    d.querySelector(".title").addEventListener("click", function(){ openModal(p); });
+    return d;
+  }
+
+  function render(){
+    var list = sorted(C.filter(matches));
+    var grid = document.getElementById("grid");
+    grid.innerHTML = "";
+    document.getElementById("count").textContent =
+      list.length + (list.length === 1 ? " product" : " products") +
+      (state.cat === "All" ? "" : " in " + state.cat);
+    if (!list.length){
+      grid.innerHTML = '<div class="empty">Nothing matches that yet. Try clearing a filter.</div>';
+      return;
+    }
+    list.forEach(function(p){ grid.appendChild(card(p)); });
+  }
+
+  /* ── cart ────────────────────────────────────────────────────────────── */
+  function add(id){
+    var p = C.find(function(x){ return x.id === id; });
+    if (!p) return;
+    var line = cart.find(function(x){ return x.id === id; });
+    if (line) line.qty += 1; else cart.push({id:id, qty:1});
+    save(); renderCart(); toast(p.title + " added to cart");
+  }
+  function setQty(id, delta){
+    var line = cart.find(function(x){ return x.id === id; });
+    if (!line) return;
+    line.qty += delta;
+    if (line.qty <= 0) cart = cart.filter(function(x){ return x.id !== id; });
+    save(); renderCart();
+  }
+  function removeLine(id){
+    cart = cart.filter(function(x){ return x.id !== id; });
+    save(); renderCart();
+  }
+  function subtotal(){
+    return cart.reduce(function(s, l){
+      var p = C.find(function(x){ return x.id === l.id; });
+      return s + (p ? p.price * l.qty : 0);
+    }, 0);
+  }
+  function paintCartCount(){
+    var n = cart.reduce(function(s, l){ return s + l.qty; }, 0);
+    document.getElementById("cartCount").textContent = n;
+    document.getElementById("cartBadge").textContent = n;
+    document.getElementById("cartBadge").style.display = n ? "block" : "none";
+  }
+  function renderCart(){
+    var box = document.getElementById("items");
+    box.innerHTML = "";
+    if (!cart.length){
+      box.innerHTML = '<div class="empty">Your cart is empty.<br>Pick a laptop, tablet or accessory to begin.</div>';
+    }
+    cart.forEach(function(l){
+      var p = C.find(function(x){ return x.id === l.id; });
+      if (!p) return;
+      var row = document.createElement("div");
+      row.className = "ditem";
+      row.innerHTML =
+        '<div class="mini">' + photo(p) + '</div>' +
+        '<div><h5>' + p.title + '</h5><div class="p">' + money(p.price) + '</div>' +
+          '<div class="qty"><button data-minus="' + p.id + '">-</button><span>' + l.qty +
+          '</span><button data-plus="' + p.id + '">+</button>' +
+          '<button class="rm" data-rm="' + p.id + '">Remove</button></div></div>' +
+        '<div class="p">' + money(p.price * l.qty) + '</div>';
+      box.appendChild(row);
+    });
+    var sub = subtotal();
+    var ship = sub === 0 ? 0 : (sub >= FREE_DELIVERY_FROM ? 0 : DELIVERY);
+    document.getElementById("sub").textContent = money(sub);
+    document.getElementById("ship").textContent = sub === 0 ? money(0) : (ship ? money(ship) : "Free");
+    document.getElementById("total").textContent = money(sub + ship);
+    document.getElementById("pay").disabled = !cart.length;
+  }
+
+  /* ── checkout ────────────────────────────────────────────────────────── */
+  function order(){
+    var name = document.getElementById("cName").value.trim();
+    var phone = document.getElementById("cPhone").value.trim();
+    var place = document.getElementById("cPlace").value.trim();
+    var notes = document.getElementById("cNotes").value.trim();
+    if (!name || !phone){ toast("Add your name and phone so we can confirm delivery"); return; }
+    var sub = subtotal();
+    var ship = sub >= FREE_DELIVERY_FROM ? 0 : DELIVERY;
+    var lines = cart.map(function(l){
+      var p = C.find(function(x){ return x.id === l.id; });
+      return "- " + p.title + " x" + l.qty + " = " + money(p.price * l.qty);
+    }).join("\n");
+    var msg =
+      "Hello Derycode, I would like to order:\n\n" + lines +
+      "\n\nSubtotal: " + money(sub) +
+      "\nDelivery: " + (ship ? money(ship) : "Free") +
+      "\nTotal: " + money(sub + ship) +
+      "\n\nName: " + name + "\nPhone: " + phone + "\nDelivery place: " + (place || "to confirm") +
+      (notes ? "\nNotes: " + notes : "");
+    window.open("https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(msg), "_blank");
+    toast("Order ready in WhatsApp. Send it and we confirm stock and delivery.");
+  }
+
+  /* ── modal ───────────────────────────────────────────────────────────── */
+  function openModal(p){
+    var m = document.getElementById("modal");
+    document.getElementById("mBody").innerHTML =
+      '<div class="mgrid">' +
+        '<div class="mart">' + photo(p) + '</div>' +
+        '<div class="minfo">' +
+          '<div class="brandline">' + p.brand + ' · ' + p.condition + '</div>' +
+          '<h3>' + p.title + '</h3>' +
+          '<div class="mprice">' + money(p.price) +
+            (p.was ? '<span class="was">' + money(p.was) + '</span>' : '') + '</div>' +
+          '<div class="kv"><b>Specification</b><span>' + p.spec + '</span>' +
+            '<b>Category</b><span>' + p.cat + '</span>' +
+            '<b>Availability</b><span>' + (p.stock > 0 ? p.stock + ' in stock' : 'On order') + '</span>' +
+            '<b>Warranty</b><span>3 months on refurbished, 12 months on new</span></div>' +
+          '<button class="add" data-add="' + p.id + '">Add to cart</button>' +
+          '<p class="note" style="margin-top:12px">Price benchmarked against Jumia Uganda, checked December 2026. ' +
+          'We confirm stock and the final price before dispatch. Pay on delivery in Kampala.</p>' +
+        '</div>' +
+      '</div>';
+    m.classList.add("on");
+  }
+
+  /* ── toast ───────────────────────────────────────────────────────────── */
+  var toastTimer;
+  function toast(msg){
+    var t = document.getElementById("toast");
+    t.textContent = msg; t.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove("on"); }, 2600);
+  }
+
+  /* ── wiring ──────────────────────────────────────────────────────────── */
+  function drawer(open){
+    document.getElementById("drawer").classList.toggle("on", open);
+    document.getElementById("scrim").classList.toggle("on", open);
+  }
+
+  document.addEventListener("click", function(e){
+    var t = e.target.closest("[data-add],[data-plus],[data-minus],[data-rm],[data-cat]");
+    if (!t) return;
+    if (t.dataset.add) add(t.dataset.add);
+    else if (t.dataset.plus) setQty(t.dataset.plus, 1);
+    else if (t.dataset.minus) setQty(t.dataset.minus, -1);
+    else if (t.dataset.rm) removeLine(t.dataset.rm);
+    else if (t.dataset.cat){
+      state.cat = t.dataset.cat;
+      document.querySelectorAll("[data-cat]").forEach(function(b){
+        b.classList.toggle("on", b.dataset.cat === state.cat);
+      });
+      render();
+    }
+  });
+
+  document.addEventListener("DOMContentLoaded", function(){
+    // brands and conditions come from the catalogue, never a hardcoded list
+    var brands = Array.from(new Set(C.map(function(p){ return p.brand; }))).sort();
+    var conds  = Array.from(new Set(C.map(function(p){ return p.condition; }))).sort();
+    var bBox = document.getElementById("brands");
+    brands.forEach(function(b){
+      var l = document.createElement("label");
+      l.innerHTML = '<input type="checkbox" value="' + b + '"> ' + b;
+      l.querySelector("input").addEventListener("change", function(e){
+        e.target.checked ? state.brands.add(b) : state.brands.delete(b);
+        render();
+      });
+      bBox.appendChild(l);
+    });
+    var cBox = document.getElementById("conds");
+    conds.forEach(function(c){
+      var l = document.createElement("label");
+      l.innerHTML = '<input type="checkbox" value="' + c + '"> ' + c;
+      l.querySelector("input").addEventListener("change", function(e){
+        e.target.checked ? state.cond.add(c) : state.cond.delete(c);
+        render();
+      });
+      cBox.appendChild(l);
+    });
+    document.querySelectorAll("[data-max]").forEach(function(b){
+      b.addEventListener("click", function(){
+        state.max = Number(b.dataset.max);
+        document.querySelectorAll("[data-max]").forEach(function(x){ x.classList.remove("on"); });
+        b.classList.add("on");
+        render();
+      });
+    });
+    document.getElementById("sort").addEventListener("change", function(e){
+      state.sort = e.target.value; render();
+    });
+    document.getElementById("q").addEventListener("input", function(e){
+      state.q = e.target.value; render();
+    });
+    document.getElementById("searchForm").addEventListener("submit", function(e){
+      e.preventDefault(); state.q = document.getElementById("q").value; render();
+    });
+    document.getElementById("openCart").addEventListener("click", function(){ drawer(true); });
+    document.getElementById("closeCart").addEventListener("click", function(){ drawer(false); });
+    document.getElementById("scrim").addEventListener("click", function(){ drawer(false); });
+    document.getElementById("pay").addEventListener("click", order);
+    document.getElementById("modal").addEventListener("click", function(e){
+      if (e.target.id === "modal") e.target.classList.remove("on");
+    });
+    paintCartCount(); renderCart(); render();
+  });
+})();
