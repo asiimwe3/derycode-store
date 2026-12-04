@@ -199,7 +199,7 @@
     if (!p) return;
     var line = cart.find(function(x){ return x.id === id; });
     if (line) line.qty += 1; else cart.push({id:id, qty:1});
-    save(); renderCart(); toast(p.title + " added to cart");
+    save(); renderCart(); paintCartCount(); addedPopup(p);
   }
   function setQty(id, delta){
     var line = cart.find(function(x){ return x.id === id; });
@@ -318,6 +318,86 @@
     toastTimer = setTimeout(function(){ t.classList.remove("on"); }, 2600);
   }
 
+
+  /* ── popups ──────────────────────────────────────────────────────────── */
+  var popTimer = null;
+
+  function popup(html){
+    var el = document.getElementById("pop");
+    el.innerHTML = html;
+    el.classList.add("on");
+    document.getElementById("popScrim").classList.add("on");
+    clearTimeout(popTimer);
+    el.onmouseenter = function(){ clearTimeout(popTimer); };
+    el.onmouseleave = function(){ popTimer = setTimeout(closePopup, 4000); };
+    popTimer = setTimeout(closePopup, 7000);
+  }
+
+  function closePopup(){
+    clearTimeout(popTimer);
+    var el = document.getElementById("pop");
+    if (!el) return;
+    el.classList.remove("on");
+    document.getElementById("popScrim").classList.remove("on");
+  }
+
+  /* Jumia's add-to-cart panel: the item, the price, and Go to cart. */
+  function addedPopup(p){
+    var line = cart.find(function(x){ return x.id === p.id; });
+    var qty = line ? line.qty : 1;
+    popup(
+      '<button class="pclose" data-popclose aria-label="Close">×</button>' +
+      '<div class="phead"><span class="ptick">✓</span> Item added to cart</div>' +
+      '<div class="pitem">' +
+        '<div class="pphoto">' + photo(p) + '</div>' +
+        '<div class="pinfo">' +
+          '<div class="ptitle">' + p.title + '</div>' +
+          '<div class="pspec">' + p.spec + '</div>' +
+          '<div class="pprice">' + money(p.price) + '</div>' +
+          '<div class="pqty">' +
+            '<button data-popminus="' + p.id + '" aria-label="One less">−</button>' +
+            '<span>' + qty + '</span>' +
+            '<button data-popplus="' + p.id + '" aria-label="One more">+</button>' +
+            '<span class="pnote">in your cart</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="pacts">' +
+        '<button class="btn ghost" data-popclose>Continue shopping</button>' +
+        '<button class="btn" data-popcart>Go to cart · ' + cartCount() + '</button>' +
+      '</div>'
+    );
+  }
+
+  function cartCount(){
+    return cart.reduce(function(n, l){ return n + l.qty; }, 0);
+  }
+
+
+  /* Jumia greets you with the deal of the day; this does the same honestly. */
+  function entryPopup(){
+    var best = C.slice().sort(function(a,b){ return off(b) - off(a); }).slice(0, 2);
+    if (!best.length) return;
+    var rows = best.map(function(p){
+      return '<button class="pdeal" data-deal="' + p.id + '">' +
+        '<div class="pphoto sm">' + photo(p) + '</div>' +
+        '<div><div class="ptitle">' + p.title + '</div>' +
+          '<div class="pprice">' + money(p.price) +
+            (p.was ? ' <s>' + money(p.was) + '</s>' : '') + '</div>' +
+          '<div class="psave">Save ' + money(p.was - p.price) + '</div></div>' +
+      '</button>';
+    }).join("");
+    popup(
+      '<button class="pclose" data-popclose aria-label="Close">×</button>' +
+      '<div class="phead">Best offers in stock</div>' +
+      '<div class="pdeals">' + rows + '</div>' +
+      '<div class="pacts">' +
+        '<button class="btn ghost" data-popclose>Keep browsing</button>' +
+        '<button class="btn" id="popAllOffers">See all offers</button>' +
+      '</div>'
+    );
+  }
+
   /* ── wiring ──────────────────────────────────────────────────────────── */
   function drawer(open){
     document.getElementById("drawer").classList.toggle("on", open);
@@ -325,9 +405,18 @@
   }
 
   document.addEventListener("click", function(e){
-    var t = e.target.closest("[data-add],[data-plus],[data-minus],[data-rm],[data-cat]");
+    var t = e.target.closest("[data-add],[data-plus],[data-minus],[data-rm],[data-cat],[data-deal],[data-popclose],[data-popcart],[data-popminus],[data-popplus]");
     if (!t) return;
-    if (t.dataset.add) add(t.dataset.add);
+    if (t.dataset.deal) add(t.dataset.deal);
+    else if (t.dataset.add) add(t.dataset.add);
+    else if (t.hasAttribute("data-popclose")) closePopup();
+    else if (t.hasAttribute("data-popcart")){ closePopup(); drawer(true); }
+    else if (t.dataset.popminus || t.dataset.popplus){
+      var pid = t.dataset.popminus || t.dataset.popplus;
+      setQty(pid, t.dataset.popplus ? 1 : -1);
+      var pp = C.find(function(x){ return x.id === pid; });
+      if (pp && cart.some(function(l){ return l.id === pid; })) addedPopup(pp); else closePopup();
+    }
     else if (t.dataset.plus) setQty(t.dataset.plus, 1);
     else if (t.dataset.minus) setQty(t.dataset.minus, -1);
     else if (t.dataset.rm) removeLine(t.dataset.rm);
@@ -394,10 +483,16 @@
     });
     document.getElementById("closeCart").addEventListener("click", function(){ drawer(false); });
     document.getElementById("scrim").addEventListener("click", function(){ drawer(false); });
+    document.getElementById("popScrim").addEventListener("click", closePopup);
+    document.addEventListener("keydown", function(e){ if (e.key === "Escape"){ closePopup(); drawer(false); } });
     document.getElementById("checkout").addEventListener("click", order);
     document.getElementById("modal").addEventListener("click", function(e){
       if (e.target.id === "modal") e.target.classList.remove("on");
     });
     paintCartCount(); renderCart(); renderOffers(); renderBundles(); render();
+
+    if (!sessionStorage.getItem("derycode-greeted") && !cart.length){
+      setTimeout(function(){ entryPopup(); sessionStorage.setItem("derycode-greeted", "1"); }, 1400);
+    }
   });
 })();

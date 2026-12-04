@@ -167,3 +167,40 @@ footer .wrap{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
   .strip .wrap span:nth-child(2){display:none}
   .ohead h2{font-size:19px}
 }
+
+/* ── popups, Jumia style: white panel, clear price, two ways out ─────────── */
+.popscrim{position:fixed;inset:0;background:rgba(15,23,42,.42);opacity:0;visibility:hidden;transition:.18s;z-index:60}
+.popscrim.on{opacity:1;visibility:visible}
+.pop{position:fixed;left:50%;top:50%;transform:translate(-50%,-46%) scale(.98);width:min(420px,calc(100% - 28px));
+  background:#fff;border-radius:12px;box-shadow:0 24px 60px rgba(15,23,42,.28);padding:18px;z-index:61;
+  opacity:0;visibility:hidden;transition:.18s cubic-bezier(.2,.8,.3,1)}
+.pop.on{opacity:1;visibility:visible;transform:translate(-50%,-50%) scale(1)}
+.pclose{position:absolute;right:10px;top:8px;border:0;background:transparent;font-size:22px;line-height:1;color:var(--muted);cursor:pointer;padding:4px 8px;border-radius:6px}
+.pclose:hover{background:var(--soft);color:var(--ink)}
+.phead{font-size:15px;font-weight:800;letter-spacing:-.2px;margin:0 26px 12px 0;display:flex;align-items:center;gap:8px}
+.ptick{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#e7f7ee;color:#0f7b43;font-size:12px;font-weight:900}
+.pitem{display:grid;grid-template-columns:84px 1fr;gap:12px;align-items:start}
+.pphoto{width:84px;height:84px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
+.pphoto.sm{width:56px;height:56px}
+.pphoto .shot{width:100%;height:100%;object-fit:cover;display:block}
+.ptitle{font-size:13.5px;font-weight:700;line-height:1.35;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pspec{font-size:11.5px;color:var(--muted);margin-top:3px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.pprice{font-size:16px;font-weight:800;margin-top:6px;color:var(--ink)}
+.pprice s{font-size:12px;font-weight:600;color:var(--muted);margin-left:6px}
+.psave{font-size:11.5px;font-weight:700;color:#0f7b43;margin-top:2px}
+.pqty{display:flex;align-items:center;gap:6px;margin-top:8px}
+.pqty button{width:26px;height:26px;border:1px solid var(--line);background:#fff;border-radius:6px;font-size:15px;font-weight:700;cursor:pointer;color:var(--ink)}
+.pqty button:hover{border-color:var(--blue);color:var(--blue)}
+.pqty span{min-width:18px;text-align:center;font-weight:700;font-size:13px}
+.pqty .pnote{font-size:11.5px;color:var(--muted);font-weight:600;min-width:auto}
+.pacts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.pacts .btn{justify-content:center;padding:11px 10px;font-size:13.5px}
+.pdeals{display:grid;gap:8px}
+.pdeal{display:grid;grid-template-columns:56px 1fr;gap:10px;align-items:center;text-align:left;
+  border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px;cursor:pointer;font:inherit}
+.pdeal:hover{border-color:var(--blue);background:#f8fbff}
+.pdeal .pprice{font-size:14px;margin-top:2px}
+@media (max-width:640px){
+  .pop{top:auto;bottom:0;left:0;transform:translateY(12px);width:100%;border-radius:14px 14px 0 0}
+  .pop.on{transform:translateY(0)}
+}
