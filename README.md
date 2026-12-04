@@ -24,7 +24,7 @@ unit, and every order is confirmed against the real item before payment.
 
 ## Orders
 
-The cart hands off to WhatsApp (+256 772 002 326) with the full order written out.
+The cart hands off to WhatsApp (+256 762 306 675) with the full order written out.
 Payment on delivery in Kampala. Free delivery above UGX 1,500,000.
 
 ## Deploy

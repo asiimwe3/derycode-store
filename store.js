@@ -1,7 +1,7 @@
 /* Derycode Store front end: filters, cart, WhatsApp checkout. */
 (function () {
   var C = window.CATALOG || [];
-  var WHATSAPP = "256772002326";
+  var WHATSAPP = "256762306675";
   var FREE_DELIVERY_FROM = 1500000, DELIVERY = 20000;
 
   var state = {cat:"All", brands:new Set(), cond:new Set(), max:0, sort:"relevance", q:""};
