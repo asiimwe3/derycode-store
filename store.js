@@ -44,7 +44,9 @@
 
   /* ── rendering ───────────────────────────────────────────────────────── */
   function matches(p){
-    if (state.cat !== "All" && p.cat !== state.cat) return false;
+    if (state.cat === "Deals"){
+      if (off(p) < 15) return false;
+    } else if (state.cat !== "All" && p.cat !== state.cat) return false;
     if (state.brands.size && !state.brands.has(p.brand)) return false;
     if (state.cond.size && !state.cond.has(p.condition)) return false;
     if (state.max && p.price > state.max) return false;
@@ -93,12 +95,102 @@
     grid.innerHTML = "";
     document.getElementById("count").textContent =
       list.length + (list.length === 1 ? " product" : " products") +
-      (state.cat === "All" ? "" : " in " + state.cat);
+      (state.cat === "All" ? "" : state.cat === "Deals" ? " on offer" : " in " + state.cat);
     if (!list.length){
       grid.innerHTML = '<div class="empty">Nothing matches that yet. Try clearing a filter.</div>';
       return;
     }
     list.forEach(function(p){ grid.appendChild(card(p)); });
+  }
+
+
+  /* ── offers ──────────────────────────────────────────────────────────── */
+  function offerCard(p){
+    var b = document.createElement("button");
+    b.className = "ocard";
+    b.type = "button";
+    b.innerHTML =
+      '<span class="oimg">' + photo(p) + '</span>' +
+      '<span class="otxt">' +
+        '<span class="otag">Save ' + money(p.was - p.price) + '</span>' +
+        '<span class="ot">' + p.title + '</span>' +
+        '<span class="op">' + money(p.price) +
+          (p.was ? '<span class="ow">' + money(p.was) + '</span>' : '') + '</span>' +
+      '</span>';
+    b.addEventListener("click", function(){ openModal(p); });
+    return b;
+  }
+
+  function renderOffers(){
+    var rail = document.getElementById("orail");
+    if (!rail) return;
+    rail.innerHTML = "";
+    C.filter(function(p){ return off(p) >= 15; })
+     .sort(function(a,b){ return off(b) - off(a); })
+     .slice(0, 4)
+     .forEach(function(p){ rail.appendChild(offerCard(p)); });
+  }
+
+  /* Three kits, priced from the catalogue, so the saving is real arithmetic. */
+  function bundleSpecs(){
+    return [
+      {name:"Student starter kit", ids:["hp-stream-11","laptop-bag","hp-mouse"], cut:0.08,
+       line:"Small laptop, bag and mouse. Word processing, browsing and class work."},
+      {name:"Office desk kit", ids:["dell-5320","hp-22-mon","logitech-k120"], cut:0.07,
+       line:"Business laptop, 22 inch screen and keyboard set for a working desk."},
+      {name:"Reception kit", ids:["prodesk-400","hp-22-mon","hp-107a","apc-650"], cut:0.06,
+       line:"Desktop, screen, laser printer and UPS for a front desk that must not stop."}
+    ];
+  }
+
+  function bundleParts(spec){
+    return spec.ids.map(function(id){
+      return C.filter(function(p){ return p.id === id; })[0];
+    }).filter(Boolean);
+  }
+
+
+  function kitSaving(spec, parts){
+    var full = parts.reduce(function(n,p){ return n + p.price; }, 0);
+    return Math.round((full * spec.cut) / 1000) * 1000;
+  }
+
+  /* A kit saves money only when every part is actually in the cart. */
+  function bundleDiscount(){
+    var total = 0;
+    bundleSpecs().forEach(function(spec){
+      var parts = bundleParts(spec);
+      if (parts.length !== spec.ids.length) return;
+      var present = spec.ids.every(function(id){
+        return cart.some(function(l){ return l.id === id; });
+      });
+      if (present) total += kitSaving(spec, parts);
+    });
+    return total;
+  }
+
+  function renderBundles(){
+    var host = document.getElementById("bundles");
+    if (!host) return;
+    host.innerHTML = "";
+    bundleSpecs().forEach(function(spec){
+      var parts = bundleParts(spec);
+      if (parts.length !== spec.ids.length) return;
+      var full = parts.reduce(function(n,p){ return n + p.price; }, 0);
+      var price = full - kitSaving(spec, parts);
+      var box = document.createElement("div");
+      box.className = "bundle";
+      box.innerHTML =
+        '<h3>' + spec.name + '</h3>' +
+        '<p class="bl">' + spec.line + '<br>' + parts.length + ' items, one price.</p>' +
+        '<div class="bp"><b>' + money(price) + '</b><span>' + money(full) + '</span></div>' +
+        '<button type="button">Add the kit</button>';
+      box.querySelector("button").addEventListener("click", function(){
+        parts.forEach(function(p){ add(p.id); });
+        toast(spec.name + " added to your cart");
+      });
+      host.appendChild(box);
+    });
   }
 
   /* ── cart ────────────────────────────────────────────────────────────── */
@@ -121,16 +213,20 @@
     save(); renderCart();
   }
   function subtotal(){
-    return cart.reduce(function(s, l){
+    var gross = cart.reduce(function(s, l){
       var p = C.find(function(x){ return x.id === l.id; });
       return s + (p ? p.price * l.qty : 0);
     }, 0);
+    return Math.max(0, gross - bundleDiscount());
   }
   function paintCartCount(){
     var n = cart.reduce(function(s, l){ return s + l.qty; }, 0);
     document.getElementById("cartCount").textContent = n;
-    document.getElementById("cartBadge").textContent = n;
-    document.getElementById("cartBadge").style.display = n ? "block" : "none";
+    var legacy = document.getElementById("cartBadge");
+    if (legacy){
+      legacy.textContent = n;
+      legacy.style.display = n ? "block" : "none";
+    }
   }
   function renderCart(){
     var box = document.getElementById("items");
@@ -154,10 +250,16 @@
     });
     var sub = subtotal();
     var ship = sub === 0 ? 0 : (sub >= FREE_DELIVERY_FROM ? 0 : DELIVERY);
+    var save = bundleDiscount();
+    var kitRow = document.getElementById("kitRow");
+    if (kitRow){
+      kitRow.style.display = save ? "flex" : "none";
+      document.getElementById("kitSave").textContent = "-" + money(save);
+    }
     document.getElementById("sub").textContent = money(sub);
-    document.getElementById("ship").textContent = sub === 0 ? money(0) : (ship ? money(ship) : "Free");
+    document.getElementById("del").textContent = sub === 0 ? money(0) : (ship ? money(ship) : "Free");
     document.getElementById("total").textContent = money(sub + ship);
-    document.getElementById("pay").disabled = !cart.length;
+    document.getElementById("checkout").disabled = !cart.length;
   }
 
   /* ── checkout ────────────────────────────────────────────────────────── */
@@ -280,12 +382,22 @@
       e.preventDefault(); state.q = document.getElementById("q").value; render();
     });
     document.getElementById("openCart").addEventListener("click", function(){ drawer(true); });
+
+    var allOffers = document.getElementById("allOffers");
+    if (allOffers) allOffers.addEventListener("click", function(){
+      state.cat = "Deals";
+      document.querySelectorAll("[data-cat]").forEach(function(b){
+        b.classList.toggle("on", b.dataset.cat === "Deals");
+      });
+      render();
+      document.getElementById("grid").scrollIntoView({behavior:"smooth", block:"start"});
+    });
     document.getElementById("closeCart").addEventListener("click", function(){ drawer(false); });
     document.getElementById("scrim").addEventListener("click", function(){ drawer(false); });
-    document.getElementById("pay").addEventListener("click", order);
+    document.getElementById("checkout").addEventListener("click", order);
     document.getElementById("modal").addEventListener("click", function(e){
       if (e.target.id === "modal") e.target.classList.remove("on");
     });
-    paintCartCount(); renderCart(); render();
+    paintCartCount(); renderCart(); renderOffers(); renderBundles(); render();
   });
 })();
